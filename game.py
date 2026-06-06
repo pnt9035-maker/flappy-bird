@@ -155,13 +155,13 @@ def main():
 
     while True:
         # --- CƠ CHẾ TĂNG TỐC ĐỘ VÀ ĐỘ KHÓ ---
-        if score >= 45:
-            # Điểm từ 45 trở đi: Tăng tốc cuộn thêm 0.1 cho mỗi điểm
-            current_speed = 3.0 + (score - 45) * 0.1
+        if score >= 30:
+            # Điểm từ 30 trở đi: Tăng tốc cuộn thêm 0.1 cho mỗi điểm
+            current_speed = 3.0 + (score - 30) * 0.1
             current_speed = min(current_speed, 6.0) # Tốc độ tối đa là 6.0
             
-            # Điểm từ 45 trở đi: Thu hẹp khoảng cách khe hở đi 1px mỗi điểm
-            current_gap_height = 150.0 - (score - 45) * 1.0
+            # Điểm từ 30 trở đi: Thu hẹp khoảng cách khe hở đi 1px mỗi điểm
+            current_gap_height = 150.0 - (score - 30) * 1.0
             current_gap_height = max(current_gap_height, 105.0) # Khe hở hẹp nhất là 105px
         else:
             current_speed = 3.0
@@ -172,15 +172,6 @@ def main():
             new_interval = int(4200 / current_speed)
             pygame.time.set_timer(SPAWNPIPE, new_interval)
             last_speed = current_speed
-
-        # --- XỬ LÝ THỜI GIAN ĐẾM NGƯỢC TIẾP TỤC ---
-        remaining_time = 0
-        if continue_screen:
-            elapsed = (pygame.time.get_ticks() - collision_time) / 1000.0 # Tính số giây trôi qua
-            remaining_time = 5.0 - elapsed                                # Số giây còn lại
-            if remaining_time <= 0: # Hết 5 giây mà không nhấn tiếp tục
-                continue_screen = False
-                game_over_screen = True # Chuyển sang màn hình Game Over thực sự
 
         # --- BẮT CÁC SỰ KIỆN TỪ NGƯỜI DÙNG (Bàn phím, Chuột) ---
         for event in pygame.event.get():
@@ -195,14 +186,6 @@ def main():
                         bird_movement = 0
                         bird_movement -= 5
                         CLICK_SOUND.play() # Phát tiếng nhảy
-                    elif continue_screen:
-                        # Nếu đang ở màn đếm ngược: Tiếp tục chơi từ điểm hiện tại
-                        game_active = True
-                        continue_screen = False
-                        pipe_list.clear() # Xóa các ống cũ để tránh chết ngay lập tức
-                        bird_rect.center = (100, SCREEN_HEIGHT / 2) # Đưa chim về giữa
-                        bird_movement = 0
-                        pygame.mixer.music.play(-1) # Phát lại nhạc nền
                     elif game_over_screen:
                         # Nếu ở màn Game Over: Reset lại game hoàn toàn (điểm về 0)
                         game_active = True
@@ -217,14 +200,18 @@ def main():
                         pygame.mixer.music.play(-1)
 
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1: # Nhấp chuột trái
-                if continue_screen:
-                    # Kiểm tra xem có nhấp trúng nút "TIẾP TỤC" không
-                    if continue_button_rect.collidepoint(event.pos):
+                if game_over_screen:
+                    # Kiểm tra xem có nhấp trúng nút "CHƠI LẠI" không
+                    if restart_button_rect.collidepoint(event.pos):
                         game_active = True
-                        continue_screen = False
+                        game_over_screen = False
                         pipe_list.clear()
+                        pipe_passed.clear()
                         bird_rect.center = (100, SCREEN_HEIGHT / 2)
                         bird_movement = 0
+                        score = 0
+                        last_speed = 3.0
+                        pygame.time.set_timer(SPAWNPIPE, 1400)
                         pygame.mixer.music.play(-1)
                         
             # Sự kiện định kỳ sinh ống nước mới
@@ -243,8 +230,7 @@ def main():
             if not check_collision(pipe_list, bird_rect):
                 # Nếu va chạm xảy ra
                 game_active = False
-                continue_screen = True # Chuyển sang màn đếm ngược
-                collision_time = pygame.time.get_ticks() # Lưu thời gian bắt đầu va chạm
+                game_over_screen = True # Chuyển sang màn hình Game Over
                 if HIT_SOUND:
                     HIT_SOUND.play() # Phát tiếng va chạm
                 pygame.mixer.music.stop() # Tạm thời dừng nhạc nền
@@ -265,55 +251,37 @@ def main():
             screen.blit(BIRD_IMG, bird_rect)
             draw_score(int(score))
             
-        elif continue_screen:
-            # Màn hình chờ 5 giây:
+        elif game_over_screen:
+            # Màn hình Game Over hiển thị điểm và nút chơi lại
             draw_pipes(pipe_list) # Vẫn vẽ ống (bị đóng băng vị trí)
             screen.blit(BIRD_IMG, bird_rect) # Vẽ chim
             
-            # Vẽ một lớp phủ màu đen bán trong suốt (alpha = 160) tạo hiệu ứng kính mờ tối
+            # Vẽ lớp phủ màu đen bán trong suốt
             overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 160))
             screen.blit(overlay, (0, 0))
             
-            # Vẽ chữ "BẠN ĐÃ VA CHẠM!" màu cam
-            title_text = FONT_LARGE.render("BẠN ĐÃ VA CHẠM!", True, (255, 69, 0))
-            title_rect = title_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 120))
-            screen.blit(title_text, title_rect)
-            
-            # Vẽ số giây đếm ngược màu trắng
-            countdown_val = int(remaining_time + 1)
-            countdown_text = FONT_LARGE.render(str(countdown_val), True, (255, 255, 255))
-            countdown_rect = countdown_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 40))
-            screen.blit(countdown_text, countdown_rect)
-            
-            # Vẽ nút bấm hình chữ nhật bo tròn màu xanh lục
-            pygame.draw.rect(screen, (0, 200, 100), continue_button_rect, border_radius=12)
-            pygame.draw.rect(screen, (255, 255, 255), continue_button_rect, width=2, border_radius=12) # Viền trắng
-            
-            # Vẽ chữ "TIẾP TỤC" căn giữa nút
-            btn_text = FONT_MEDIUM.render("TIẾP TỤC", True, (255, 255, 255))
-            btn_text_rect = btn_text.get_rect(center=continue_button_rect.center)
-            screen.blit(btn_text, btn_text_rect)
-            
-            # Vẽ hướng dẫn nhỏ bên dưới
-            info_text = FONT_SMALL.render("Nhấn SPACE hoặc Nhấp chuột", True, (200, 200, 200))
-            info_rect = info_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 150))
-            screen.blit(info_text, info_rect)
-            
-            # Hiển thị điểm số hiện tại
-            draw_score(int(score))
-            
-        elif game_over_screen:
-            # Màn hình Game Over thật sự (điểm về 0):
             game_over_surface = FONT_LARGE.render("GAME OVER", True, (200, 0, 0)) # Chữ đỏ
-            game_over_rect = game_over_surface.get_rect(center=(SCREEN_WIDTH/2, SCREEN_HEIGHT/2 - 50))
+            game_over_rect = game_over_surface.get_rect(center=(SCREEN_WIDTH/2, SCREEN_HEIGHT/2 - 80))
             
-            retry_surface = FONT_MEDIUM.render("Press SPACE to Restart", True, (255, 255, 255)) # Chữ trắng
-            retry_rect = retry_surface.get_rect(center=(SCREEN_WIDTH/2, SCREEN_HEIGHT/2 + 20))
+            score_surface = FONT_MEDIUM.render(f"Điểm của bạn: {int(score)}", True, (255, 255, 255))
+            score_rect = score_surface.get_rect(center=(SCREEN_WIDTH/2, SCREEN_HEIGHT/2 - 20))
             
             screen.blit(game_over_surface, game_over_rect)
-            screen.blit(retry_surface, retry_rect)
-            draw_score(int(score))
+            screen.blit(score_surface, score_rect)
+            
+            # Vẽ nút "CHƠI LẠI"
+            pygame.draw.rect(screen, (0, 200, 100), restart_button_rect, border_radius=12)
+            pygame.draw.rect(screen, (255, 255, 255), restart_button_rect, width=2, border_radius=12) # Viền trắng
+            
+            btn_text = FONT_MEDIUM.render("CHƠI LẠI", True, (255, 255, 255))
+            btn_text_rect = btn_text.get_rect(center=restart_button_rect.center)
+            screen.blit(btn_text, btn_text_rect)
+
+            # Hướng dẫn nhỏ
+            info_text = FONT_SMALL.render("Nhấn SPACE hoặc Nhấp chuột", True, (200, 200, 200))
+            info_rect = info_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 130))
+            screen.blit(info_text, info_rect)
 
         # Cập nhật các thay đổi đồ họa vẽ được lên cửa sổ
         pygame.display.update()
